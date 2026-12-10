@@ -4,6 +4,10 @@ Out-of-band autonomous NetOps: watches optical telemetry on a 4-tower ring, tell
 congestion, and performs verified closed-loop recovery. Read @PRD.md (contract + scope), @TASKS.md
 (checklist) and @TEAM.md (who owns what, workflow) before coding.
 
+## Operating mode
+**OPERATING MODE: AUTONOMOUS ON COMMAND.**
+Wait for my explicit task prompt before creating or modifying files. Once I give you a task, execute it end-to-end without stopping to ask follow-up questions or confirmation prompts.
+
 ## Core rule (never violate)
 - Modules talk ONLY through the JSON shapes in PRD.md and deterministic Python functions.
 - The LLM never touches the network: it can only call the 4 tools in `guardrails.py` via `call_tool`.
