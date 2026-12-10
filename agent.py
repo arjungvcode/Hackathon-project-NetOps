@@ -98,6 +98,14 @@ def _gemini_refine(snapshot: dict, rules: dict) -> dict:
     return rules
 
 
+def ai_mode() -> dict:
+    """What will actually run right now (for the UI badge). No network calls."""
+    forced = os.getenv("FORCE_MOCK_AI", "false").lower() == "true"
+    return {"forced_mock": forced,
+            "tier1": "gemini+rules" if (os.getenv("GEMINI_API_KEY") and not forced) else "rules",
+            "tier2": "claude" if (os.getenv("ANTHROPIC_API_KEY") and not forced) else "deterministic planner"}
+
+
 # ------------------------------------------------------------------ Tier 2
 def _tool(name: str, args: dict, log: Log) -> dict:
     log({"step": "tool_call", "name": name, "args": args})
