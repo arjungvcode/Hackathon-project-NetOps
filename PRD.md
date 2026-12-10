@@ -1,38 +1,46 @@
-# PRD — Autonomous Hybrid-AI NetOps & Optical Self-Healing Module
+# PRD — Autonomous Hybrid-AI NetOps & Optical Self-Healing
 
-## Problem & demo journey (what judges see)
-1. Dashboard shows a healthy 4-tower network: Tx/Rx dBm meters, latency, load, green badges.
-2. A judge presses a fault button (Snap Fiber / Bend Cable / Flood Traffic). Metrics degrade live.
-3. Tier-1 flags the anomaly; Tier-2 Claude reasons on screen, calls guardrail tools (reroute / QoS / field alert),
-   post-fix check confirms packet loss < 1% (else auto-rollback), and a plain-English RCA dispatch card appears.
+## Demo journey (what judges see, 60s)
+1. Dashboard shows a healthy 4-tower ring: Rx dBm meters, latency, load, green badges.
+2. A judge presses a fault button. Metrics go red live; Tier-1 flags it within ~1s.
+3. Tier-2 reasons on screen, calls guardrail tools, post-fix loss is verified <1% (or rolled back + escalated),
+   and a plain-English RCA card tells the crew exactly which span, what readings, what to do.
 
 ## In scope (MVP)
-1. Optical simulator: 4 towers, Tx/Rx dBm, CRC error rate, packet loss, latency, load; fault states.
-2. Tier-1 fast anomaly detector (Gemini Flash) over telemetry JSON.
-3. Tier-2 Claude tool-use loop that distinguishes fiber degradation vs. congestion.
-4. Four safe actions with dual-path lockout, post-fix verification, auto-rollback.
-5. Dashboard: topology, meters, badges, fault buttons, live AI reasoning + tool-call log, RCA field-alert cards.
-
+Simulator with 4 faults · Tier-1 detector · Tier-2 tool-use agent · 4 guarded actions with lockout/verify/rollback ·
+live dashboard (topology, meters, reasoning+tool log, RCA cards, fault buttons, judge scenarios).
 ## Out of scope
-No real routers/SNMP/SSH, no auth/roles, no database, no multi-user, no real paging/SMS,
-no historical analytics, no extra fault types beyond the 4 judge scenarios.
+Real routers/SNMP/SSH, auth/roles, database, multi-user, real paging/SMS, historical analytics, extra fault types.
 
-## Judge scenarios (each must pass 5x consecutively)
-Clean Fiber Snap · Traffic Surge Only · Degraded/Bent Fiber · Saturated Backup (92%)
+## Judge scenarios — required outcome (each must pass 5x in a row; enforced by tests/test_scenarios.py)
+| Scenario | Faults | Expected agent behaviour | End status | Worst loss |
+|---|---|---|---|---|
+| Clean Fiber Snap | cut L2-3 (Rx -40 dBm) | reroute L2-3->L4-1, verify, splice alert | MITIGATED | <1% |
+| Traffic Surge Only | surge on primaries | QoS on each congested link (no reroute), qos alert | MITIGATED | <1% |
+| Degraded/Bent Fiber | bent L2-3 (Rx ~-19.5, CRC 6%) | reroute, verify, splice alert | MITIGATED | <1% |
+| Saturated Backup | cut L2-3 + backup 92% | reroute REFUSED/rolled back (74% loss), no retry, escalate | ESCALATED | stays 100% on span (honest) |
+Plus overlap: cut + surge => QoS on backup first, then reroute => MITIGATED.
 
-## Contracts (DRAFT — lock in the Dec 10 6:00–7:00 PM session, then edit only via PRD commits)
-Telemetry snapshot (`simulator.get_snapshot()`):
+## CONTRACT v1 (LOCKED — change only via PR touching this file, fixtures/, tests/test_contract.py)
+Telemetry snapshot — `simulator.get_snapshot()`, examples in `fixtures/*.json`:
 ```json
-{ "timestamp": "2026-12-12T09:00:00Z", "scenario": "healthy",
-  "towers": [{ "id": "T1", "tx_dbm": -3.0, "rx_dbm": -8.5, "crc_error_rate": 0.0001,
-               "packet_loss_pct": 0.0, "latency_ms": 4.2, "load_pct": 38, "status": "ok" }],
-  "links": [{ "id": "L1-2", "from": "T1", "to": "T2", "role": "primary", "state": "up", "utilization_pct": 40 }] }
+{ "timestamp": "ISO8601", "scenario": "healthy | fiber_cut | bent_fiber | traffic_surge | saturated_backup | a+b",
+  "towers": [{ "id": "T1", "tx_dbm": -3.0, "rx_dbm": -8.5, "crc_error_rate": 0.0001, "packet_loss_pct": 0.0,
+               "latency_ms": 4.2, "load_pct": 38, "status": "ok|mitigated|warn|critical" }],
+  "links":  [{ "id": "L1-2", "from": "T1", "to": "T2", "role": "primary|backup", "state": "up|degraded|down",
+               "utilization_pct": 40.0, "rx_dbm": -8.5, "crc_error_rate": 0.0001, "packet_loss_pct": 0.0,
+               "latency_ms": 4.2, "rerouted": false, "qos_policy": null }] }
 ```
-Links additionally carry (additive, optional for consumers): `rx_dbm, crc_error_rate, packet_loss_pct, latency_ms, rerouted, qos_policy`.
-Tier-1 result: `{ "anomaly": true, "suspected_cause": "fiber|congestion|unknown", "affected": ["L1-2"], "confidence": 0.0-1.0, "findings": [{"link":"L1-2","kind":"cut|bent|congestion"}], "source": "rules|gemini+rules" }`
-Tier-2 tool calls (all return `{ "ok": bool, "action": str, "details": {}, "verified": bool, "rolled_back": bool }`):
-- `get_topology_health()` → current per-link/tower health
-- `reroute_traffic(from_link, to_link)` — refused if it would down both paths
-- `apply_qos_policy(link, policy)` — policy: `prioritize_critical|rate_limit_bulk`
-- `dispatch_field_alert(tower_span, readings, action_needed)` — `action_needed`: `splice|qos|power`
-Fault thresholds: clean cut Rx ≈ -40 dBm; surge = queue drops with normal optics; bend = high CRC + reduced Rx.
+Topology: ring T1-T2-T3-T4; primary L1-2, L2-3, L3-4; backup L4-1 (T4-T1).
+Faults (`simulator.inject_fault(fault, link=None)`): `fiber_cut`(Rx -40) `bent_fiber`(Rx -19.5, CRC .06) `traffic_surge`(util 105) `saturated_backup`(92%).
+Tier-1 — `agent.tier1_screen(snapshot)`:
+`{"anomaly":bool,"suspected_cause":"fiber|congestion|unknown","affected":["L2-3"],"confidence":0-1,"findings":[{"link":"L2-3","kind":"cut|bent|congestion"}],"source":"rules|gemini+rules"}`
+Tools — only via `guardrails.call_tool(name, args)`, every result `{ok, action, details, verified, rolled_back}`:
+- `get_topology_health()`  - `reroute_traffic(from_link, to_link)` primary->backup only
+- `apply_qos_policy(link, policy)` policy `prioritize_critical|rate_limit_bulk`
+- `dispatch_field_alert(tower_span, readings, action_needed)` action_needed `splice|qos|power`
+  -> `details.card`: `{title, severity, span, readings, summary, crew_instruction, action_needed, ts}`
+Agent log entries (`orchestrator.tick()["log"]`): `{ts, step: incident|reasoning|tool_call|tool_result|rca, ...}`
+UI state — `orchestrator.tick()` -> `{snapshot, tier1, status: HEALTHY|ANOMALY|RESOLVING|MITIGATED|ESCALATED, log, alerts, running}`
+Physics rules both Track 1 and 3 rely on: loss>=1% means failing; reroute adds the span's offered load to backup;
+QoS relieves 25 util points; verification threshold is `guardrails.LOSS_LIMIT_PCT = 1.0`.

@@ -1,19 +1,49 @@
-# TASKS — mark `[x]` only when the "Done when" is verified. One track = one owner.
+# TASKS — Thu 8 PM -> Sat 8 AM: reach >=80% (36h). Mark [x] only when "Done when" is verified.
 
-## Phase 1 — 40% gate (Dec 10 18:00 → Dec 11, sync 21:00–22:00)
-- [ ] ALL: Lock JSON contract in PRD.md (Dec 10, 6–7 PM). Done when: all 4 sign off in repo.
-- [x] T1 simulator: 4-tower graph + healthy telemetry loop. Done when: `get_snapshot()` matches contract.
-- [x] T1: clean-cut (Rx -40 dBm) + traffic-surge faults, sample JSON exported. Done when: Tracks 2–4 consume it.
-- [ ] T2 agent: env/API keys + Tier-1 Gemini screen on mock JSON. Done when: flags anomalies on fixtures. — rules + mock path DONE; live Gemini call UNVERIFIED (needs key)
-- [ ] T2: Tier-2 Claude system prompt + 4 tool defs; verified against T1 snapshots. — deterministic planner DONE+tested; live Claude loop UNVERIFIED (needs key)
-- [x] T3 guardrails: scaffold 4 functions. Done when: contract-shaped returns.
-- [x] T3: dual-path lockout + unit tests vs simulator states. Done when: `pytest` green.
-- [x] T4 main: base dashboard (4 towers, dBm meters, badges) with mock data.
-- [x] T4: live 1s polling + 4 fault buttons (Snap Fiber, Bend Cable, Flood Traffic, Reset).
-- [ ] SYNC Dec 11 9–10 PM: merge all, sim→UI live, Tier-1 triggers, freeze baseline. Done when: tagged `phase1-freeze`.
+## Progress meter (weights sum to 100; update the % in standup)
+| Block | Wt | Status |
+|---|---|---|
+| Core logic: simulator, guardrails, planner, orchestrator + 52 tests | 30 | DONE (branch feat/core-loop) |
+| Base dashboard (topology, meters, log, RCA cards, fault buttons) | 10 | DONE |
+| Foundation: contract v1, fixtures, CI, Makefile, docs | 5 | DONE (this PR) |
+| **= baseline** | **45%** | |
+| A. Live AI verified (Gemini + Claude, timeouts, fallback) | 12 | [ ] |
+| B. Demo-proofing (demo mode, seed data, concurrency, error toasts) | 6 | [ ] |
+| C. UI polish (loading/empty states, animation, responsive, keyboard) | 7 | [ ] |
+| D. RCA/crew-card quality + reasoning readability | 5 | [ ] |
+| E. Stress/edge tests (overlaps, rapid clicks, repeat runs) | 5 | [ ] |
+| F. Deploy + judge-ready README + screenshots/GIF | 5 | [ ] |
+| **= pre-hackathon target** | **85%** (>=80 even if one block slips) | |
+| G. Sat: pitch script + rehearsal x3 + screen-recording backup | 8 | [ ] |
+| H. Sat: 5x judge scenarios on final build + freeze | 4 | [ ] |
+| I. Sat: field hardening with fresh eyes | 3 | [ ] |
 
-## Phase 2 — Dec 12 (12h)
-- [ ] Block 1 (h0–4): bent-fiber + 92% saturated backup (T1); live Tier-2 loop (T2); <1% loss verify + rollback (T3); live reasoning/tool log (T4).
-- [ ] Block 2 (h4–8): overlapping-fault stress, zero route flapping (T1,T3); plain-English RCA cards w/ tower span, readings, crew action (T2,T4).
-- [ ] Block 3 (h8–10.5): run all 4 judge scenarios 5x each. CODE FREEZE at h10.5.
-- [ ] Block 4 (h10.5–12): 60s pitch, live judge fault demo, local screen-recording backup, README.md.
+## Gate 0 — tonight, first 30 min (blocks everything else)
+- [ ] ALL: confirm with organizers that pre-event code is allowed (if not, keep this repo private & ask what to do)
+- [ ] ALL: claim a track in TEAM.md; clone, `make install`, `make check` green, `make demo` opens
+- [ ] Merge `feat/core-loop` + foundation to `main` (one reviewer) so everyone shares one baseline
+
+## Track tasks (each ends with `make check` green + PR)
+**Track 1 — simulator.py** (A,E)
+- [ ] Add jitter/noise toggle (off in tests) so live meters feel alive; keep deterministic default. Done: tests untouched.
+- [ ] Scenario edge cases: cut on L1-2/L3-4, bent on each span, cut+bent overlap, backup-down case. Done: scenario tests added.
+- [ ] Document physics constants in PRD if changed; `make fixtures`.
+**Track 2 — agent.py** (A,D)
+- [ ] Put keys in .env; run one real Gemini + one real Claude incident; fix prompt/schema issues. Done: log shows source `gemini+rules` and Claude tool calls.
+- [ ] Timeouts + graceful fallback verified by unplugging network / bad key. Done: planner takes over, UI never errors.
+- [ ] Make RCA wording judge-friendly (tower span, readings, crew action). Done: 4 scenarios read well in DEMO.md.
+**Track 3 — guardrails.py** (E)
+- [ ] Property tests: random fault sequences never leave both paths down and never flap. Done: new tests green.
+- [ ] Concurrency test (click during agent run). Done: no corrupted state.
+**Track 4 — main.py** (B,C,F)
+- [ ] Loading/empty states, toasts, responsive layout, keyboard shortcuts (1-5 = faults, R = reset). Done: screenshot review.
+- [ ] "Demo mode" sidebar toggle (mock AI) + seed button to replay the 4 judge scenarios. Done: works offline.
+- [ ] Deploy (Streamlit Community Cloud or Render), README with pitch/screens/3-step run. Done: public URL works.
+**Pitch owner (TBD)** (G)
+- [ ] Fill DEMO.md script + owners; schedule 3 rehearsals.
+
+## Checkpoints (post a 3-line status in chat: % / blocked / next)
+- Thu 11:30 PM: Gate 0 done, A started on all tracks -> target 55%
+- Fri 2 PM: A,B done -> 70%
+- Fri 9 PM: C,D,E done, deploy up -> 80-85%  | merge freeze Fri 11 PM, then sleep
+- Sat 8 AM: `make check` green on main, `make demo` verified, keys loaded on demo laptop
