@@ -1,0 +1,104 @@
+{
+  "timestamp": "2026-12-12T00:00:00+00:00",
+  "scenario": "healthy",
+  "towers": [
+    {
+      "id": "T1",
+      "tx_dbm": -3.0,
+      "rx_dbm": -8.5,
+      "crc_error_rate": 0.0001,
+      "packet_loss_pct": 0.0,
+      "latency_ms": 4.2,
+      "load_pct": 28,
+      "status": "ok"
+    },
+    {
+      "id": "T2",
+      "tx_dbm": -3.0,
+      "rx_dbm": -8.5,
+      "crc_error_rate": 0.0001,
+      "packet_loss_pct": 0.0,
+      "latency_ms": 4.2,
+      "load_pct": 40,
+      "status": "ok"
+    },
+    {
+      "id": "T3",
+      "tx_dbm": -3.0,
+      "rx_dbm": -8.5,
+      "crc_error_rate": 0.0001,
+      "packet_loss_pct": 0.0,
+      "latency_ms": 4.2,
+      "load_pct": 40,
+      "status": "ok"
+    },
+    {
+      "id": "T4",
+      "tx_dbm": -3.0,
+      "rx_dbm": -8.5,
+      "crc_error_rate": 0.0001,
+      "packet_loss_pct": 0.0,
+      "latency_ms": 4.2,
+      "load_pct": 28,
+      "status": "ok"
+    }
+  ],
+  "links": [
+    {
+      "id": "L1-2",
+      "from": "T1",
+      "to": "T2",
+      "role": "primary",
+      "state": "up",
+      "utilization_pct": 40.0,
+      "rx_dbm": -8.5,
+      "crc_error_rate": 0.0001,
+      "packet_loss_pct": 0.0,
+      "latency_ms": 4.2,
+      "rerouted": false,
+      "qos_policy": null
+    },
+    {
+      "id": "L2-3",
+      "from": "T2",
+      "to": "T3",
+      "role": "primary",
+      "state": "up",
+      "utilization_pct": 40.0,
+      "rx_dbm": -8.5,
+      "crc_error_rate": 0.0001,
+      "packet_loss_pct": 0.0,
+      "latency_ms": 4.2,
+      "rerouted": false,
+      "qos_policy": null
+    },
+    {
+      "id": "L3-4",
+      "from": "T3",
+      "to": "T4",
+      "role": "primary",
+      "state": "up",
+      "utilization_pct": 40.0,
+      "rx_dbm": -8.5,
+      "crc_error_rate": 0.0001,
+      "packet_loss_pct": 0.0,
+      "latency_ms": 4.2,
+      "rerouted": false,
+      "qos_policy": null
+    },
+    {
+      "id": "L4-1",
+      "from": "T4",
+      "to": "T1",
+      "role": "backup",
+      "state": "up",
+      "utilization_pct": 15.0,
+      "rx_dbm": -8.5,
+      "crc_error_rate": 0.0001,
+      "packet_loss_pct": 0.0,
+      "latency_ms": 4.2,
+      "rerouted": false,
+      "qos_policy": null
+    }
+  ]
+}

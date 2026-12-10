@@ -1,0 +1,6 @@
+streamlit
+anthropic
+google-generativeai
+python-dotenv
+pytest
+ruff
