@@ -58,7 +58,10 @@ def reset() -> None:
 
 
 def inject_fault(fault: str, link: str | None = None) -> None:
-    """Add a fault. Faults stack, so overlapping scenarios are possible."""
+    """Add a fault. Faults stack, so overlapping scenarios are possible.
+
+    Fibre faults are kept per span: cutting a second span never silently repairs the first.
+    """
     if fault not in FAULTS:
         raise ValueError(f"unknown fault: {fault!r} (expected one of {FAULTS})")
     with LOCK:
@@ -66,7 +69,9 @@ def inject_fault(fault: str, link: str | None = None) -> None:
             link = link or "L2-3"
             if link not in PRIMARIES:
                 raise ValueError(f"{fault} must target a primary span {PRIMARIES}")
-            _state["faults"][fault] = link
+            spans = _state["faults"].setdefault(fault, [])
+            if link not in spans:
+                spans.append(link)
         else:
             _state["faults"][fault] = True
 
@@ -112,9 +117,9 @@ def _link_metrics(st: dict) -> dict[str, dict]:
     out: dict[str, dict] = {}
     for lid, a, b, role in LINKS:
         rx, crc, state = HEALTHY_RX, 0.0001, "up"
-        if faults.get("fiber_cut") == lid:
+        if lid in faults.get("fiber_cut", ()):
             rx, crc, state = CUT_RX, 1.0, "down"
-        elif faults.get("bent_fiber") == lid:
+        elif lid in faults.get("bent_fiber", ()):
             rx, crc, state = BENT_RX, 0.06, "degraded"
         out[lid] = {"id": lid, "from": a, "to": b, "role": role, "state": state,
                     "rx_dbm": rx, "crc_error_rate": crc,

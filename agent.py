@@ -151,7 +151,10 @@ def _claude_loop(snapshot: dict, tier1: dict, log: Log) -> None:
 
 
 def _pause() -> None:
-    delay = float(os.getenv("AGENT_STEP_DELAY", "0.6"))  # pacing so judges can read the log
+    try:  # pacing so judges can read the log; a typo in .env must never break the demo
+        delay = min(max(float(os.getenv("AGENT_STEP_DELAY", "0.6")), 0.0), 5.0)
+    except ValueError:
+        delay = 0.6
     if delay:
         time.sleep(delay)
 
