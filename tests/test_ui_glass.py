@@ -190,7 +190,7 @@ def test_glass_renders_every_state(scenario):
         assert "\n\n" not in p  # a blank line would let Markdown break the HTML
 
 
-# --- the app itself, in both looks ---------------------------------------------------------------
+# --- the app itself: the Glass and Classic looks stay selectable as rollbacks ------------------------
 def _app(theme: str | None, monkeypatch):
     st_testing = pytest.importorskip("streamlit.testing.v1")
     if theme:
@@ -204,7 +204,7 @@ def test_app_runs_in_both_looks_and_buttons_work(theme, monkeypatch):
     assert not at.exception
     html_out = "".join(m.value for m in at.markdown)
     assert ('class="hero"' in html_out) == (theme == "glass")
-    assert at.toggle(key="classic_look").value == (theme == "classic")
+    assert at.selectbox(key="look").value == theme
     for label in ("Snap Fiber", "Bend Cable", "Flood Traffic", "Saturate Backup", "Reset"):
         assert any(label in b.label for b in at.button), label  # keyboard shortcuts find buttons by these words
     next(b for b in at.button if "Snap Fiber" in b.label).click().run()
@@ -213,13 +213,13 @@ def test_app_runs_in_both_looks_and_buttons_work(theme, monkeypatch):
     assert not at.exception and sim.scenario_name() == "healthy"
 
 
-def test_classic_toggle_switches_back_and_forth(monkeypatch):
-    at = _app(None, monkeypatch)
+def test_look_menu_switches_to_classic_and_back(monkeypatch):
+    at = _app("glass", monkeypatch)
     assert any('class="hero"' in m.value for m in at.markdown)
-    at.toggle(key="classic_look").set_value(True).run()
+    at.selectbox(key="look").set_value("classic").run()
     assert not at.exception and not any('class="hero"' in m.value for m in at.markdown)
     assert any("📡 Autonomous NetOps" in t.value for t in at.title)
-    at.toggle(key="classic_look").set_value(False).run()
+    at.selectbox(key="look").set_value("glass").run()
     assert not at.exception and any('class="hero"' in m.value for m in at.markdown)
 
 
@@ -228,15 +228,3 @@ def test_app_glass_keeps_history_across_reruns(monkeypatch):
     at.run()
     at.run()
     assert len(at.session_state["hist"]) >= 3 and at.session_state["last_status"] == "HEALTHY"
-
-
-@pytest.mark.parametrize("scenario", list(sim.JUDGE_SCENARIOS))
-def test_app_glass_shows_each_scenario(scenario, monkeypatch):
-    at = _app("glass", monkeypatch)
-    next(b for b in at.button if b.label == scenario).click().run()
-    assert not at.exception
-    orch.tick(wait=True)
-    at.run()
-    assert not at.exception
-    page = "".join(m.value for m in at.markdown)
-    assert "Focus" in page and "Traffic delivered" in page

@@ -62,8 +62,12 @@ def _check_invariants(st: dict) -> None:
         if h["action"] == "reroute_traffic" and h["verified"] and "post_fix_loss_pct" in h["details"]:
             assert h["details"]["post_fix_loss_pct"] < gr.LOSS_LIMIT_PCT
     # One incident line per distinct incident: no double handling.
+    # While an agent is still starting up it may not have written its incident line yet, so allow one behind.
     incidents = [e for e in st["log"] if e["step"] == "incident"]
-    assert len(incidents) == len(orch._handled)
+    if st["running"]:
+        assert len(orch._handled) - 1 <= len(incidents) <= len(orch._handled)
+    else:
+        assert len(incidents) == len(orch._handled)
     # The UI builders must render whatever state we reached.
     ui.banner(st["status"], snap["scenario"], agent.ai_mode())
     ui.kpi_strip(snap, st["alerts"]); ui.topology_svg(snap); ui.tower_grid(snap)
