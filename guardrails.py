@@ -15,6 +15,7 @@ LOSS_LIMIT_PCT = 1.0
 RETRY_COOLDOWN_S = 15.0  # after a rolled-back reroute, refuse the same retry (anti-flap)
 QOS_POLICIES = ("prioritize_critical", "rate_limit_bulk")
 ACTIONS_NEEDED = ("splice", "qos", "power")
+MAX_ALERTS_PER_SPAN = 5  # a looping model cannot flood the crew with cards
 
 _lock = threading.RLock()
 ALERTS: list[dict] = []
@@ -78,6 +79,9 @@ def reroute_traffic(from_link: str, to_link: str) -> dict:
             return _result("reroute_traffic", False, {"reason": f"unknown link(s): {from_link}, {to_link}"})
         if src["role"] != "primary" or dst["role"] != "backup":
             return _result("reroute_traffic", False, {"reason": "can only reroute primary -> backup"})
+        if src["state"] == "up":
+            return _result("reroute_traffic", False, {"reason": f"optics on {from_link} are healthy; rerouting would "
+                                                                "only move the traffic jam. Use apply_qos_policy."})
         if src["rerouted"]:
             return _result("reroute_traffic", True, {"from": from_link, "to": to_link,
                                                      "note": "already rerouted (no-op, no flapping)"}, verified=True)
@@ -159,6 +163,12 @@ def dispatch_field_alert(tower_span: str, readings: dict, action_needed: str) ->
             "crew_instruction": _CREW[action_needed], "action_needed": action_needed,
             "ts": time.strftime("%H:%M:%S")}
     with _lock:
+        same_span = [a for a in ALERTS if a["span"] == span_txt]
+        if any(a["action_needed"] == action_needed and a["readings"] == readings for a in same_span):
+            return _result("dispatch_field_alert", True, {"note": "duplicate alert suppressed (crew already has it)"},
+                           verified=True)
+        if len(same_span) >= MAX_ALERTS_PER_SPAN:
+            return _result("dispatch_field_alert", False, {"reason": f"alert limit reached for {span_txt}"})
         ALERTS.append(card)
     return _result("dispatch_field_alert", True, {"card": card}, verified=True)
 

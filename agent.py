@@ -98,6 +98,14 @@ def _gemini_refine(snapshot: dict, rules: dict) -> dict:
     return rules
 
 
+def ai_mode() -> dict:
+    """What will actually run right now (for the UI badge). No network calls."""
+    forced = os.getenv("FORCE_MOCK_AI", "false").lower() == "true"
+    return {"forced_mock": forced,
+            "tier1": "gemini+rules" if (os.getenv("GEMINI_API_KEY") and not forced) else "rules",
+            "tier2": "claude" if (os.getenv("ANTHROPIC_API_KEY") and not forced) else "deterministic planner"}
+
+
 # ------------------------------------------------------------------ Tier 2
 def _tool(name: str, args: dict, log: Log) -> dict:
     log({"step": "tool_call", "name": name, "args": args})
@@ -143,7 +151,10 @@ def _claude_loop(snapshot: dict, tier1: dict, log: Log) -> None:
 
 
 def _pause() -> None:
-    delay = float(os.getenv("AGENT_STEP_DELAY", "0.6"))  # pacing so judges can read the log
+    try:  # pacing so judges can read the log; a typo in .env must never break the demo
+        delay = min(max(float(os.getenv("AGENT_STEP_DELAY", "0.6")), 0.0), 5.0)
+    except ValueError:
+        delay = 0.6
     if delay:
         time.sleep(delay)
 
