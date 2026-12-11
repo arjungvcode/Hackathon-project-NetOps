@@ -16,6 +16,12 @@ _lock = threading.RLock()
 _log: list[dict] = []
 _handled: set[tuple] = set()
 _worker: threading.Thread | None = None
+_gen = 0  # bumped on every reset; an agent run from an older generation may no longer act or log
+RESET_JOIN_TIMEOUT_S = 2.0  # how long Reset waits for a running agent before cutting it off
+
+
+class _Cancelled(BaseException):
+    """Raised inside a stale agent run so it stops before its next step (not caught by `except Exception`)."""
 
 
 def _append(entry: dict) -> None:
@@ -24,8 +30,12 @@ def _append(entry: dict) -> None:
 
 
 def reset() -> None:
-    if _worker is not None:
-        _worker.join(timeout=10)
+    global _gen, _worker
+    with _lock:
+        _gen += 1  # any agent still running is now stale: its next log/tool step raises _Cancelled
+        worker, _worker = _worker, None
+    if worker is not None:
+        worker.join(timeout=RESET_JOIN_TIMEOUT_S)
     with _lock:
         _log.clear(); _handled.clear()
     sim.reset(); gr.reset()
@@ -41,16 +51,26 @@ def run_judge_scenario(name: str) -> None:
         sim.inject_fault(fault, link)
 
 
-def _run(snapshot: dict, t1: dict) -> None:
-    _append({"step": "incident", "text": f"Incident: {t1['suspected_cause']} on {', '.join(t1['affected'])} "
-                                         f"(confidence {t1['confidence']:.0%}, {t1['source']})"})
+def _run(snapshot: dict, t1: dict, gen: int) -> None:
+    def log(entry: dict) -> None:
+        with _lock:
+            if gen != _gen:
+                raise _Cancelled
+            _append(entry)
+
     try:
-        agent.tier2_resolve(snapshot, t1, _append)
-    except Exception as e:  # last-resort guard: never crash the demo
-        _append({"step": "reasoning", "text": f"Agent error ({type(e).__name__}: {e}). Escalating to field crew."})
-        for f in t1["findings"]:
-            if f["kind"] != "congestion":
-                gr.call_tool("dispatch_field_alert", {"tower_span": f["link"], "readings": {}, "action_needed": "splice"})
+        t1 = agent.tier1_screen(snapshot, use_llm=True)
+        log({"step": "incident", "text": f"Incident: {t1['suspected_cause']} on {', '.join(t1['affected'])} "
+                                         f"(confidence {t1['confidence']:.0%}, {t1['source']})"})
+        try:
+            agent.tier2_resolve(snapshot, t1, log)
+        except Exception as e:  # last-resort guard: never crash the demo
+            log({"step": "reasoning", "text": f"Agent error ({type(e).__name__}: {e}). Escalating to field crew."})
+            for f in t1["findings"]:
+                if f["kind"] != "congestion":
+                    gr.call_tool("dispatch_field_alert", {"tower_span": f["link"], "readings": {}, "action_needed": "splice"})
+    except _Cancelled:
+        return  # the presenter pressed Reset; this run must not touch the fresh network
 
 
 def tick(wait: bool = False) -> dict:
@@ -59,15 +79,16 @@ def tick(wait: bool = False) -> dict:
     snap = sim.get_snapshot()
     t1 = agent.tier1_screen(snap)
     sig = (t1["suspected_cause"], tuple(sorted(t1["affected"])))
-    running = _worker is not None and _worker.is_alive()
-    if t1["anomaly"] and sig not in _handled and not running:
-        _handled.add(sig)
-        t1 = agent.tier1_screen(snap, use_llm=True)
-        _worker = threading.Thread(target=_run, args=(snap, t1), daemon=True)
-        _worker.start()
-    if wait and _worker is not None:
-        _worker.join(timeout=60)
-    running = _worker is not None and _worker.is_alive()
+    with _lock:  # check-and-start is atomic, so two fast clicks can never launch two agents
+        running = _worker is not None and _worker.is_alive()
+        if t1["anomaly"] and sig not in _handled and not running:
+            _handled.add(sig)  # the optional Gemini refine runs inside the worker, never under this lock
+            _worker = threading.Thread(target=_run, args=(snap, t1, _gen), daemon=True)
+            _worker.start()
+        worker = _worker
+    if wait and worker is not None:
+        worker.join(timeout=60)
+    running = worker is not None and worker.is_alive()
     snap = sim.get_snapshot()
     t1 = agent.tier1_screen(snap)
     if running:
